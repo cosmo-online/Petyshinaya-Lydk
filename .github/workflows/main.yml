@@ -13,12 +13,13 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - uses: actions/setup-java@v4
+        id: setup_java
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: Prepare web assets
         run: |
@@ -34,15 +35,38 @@ jobs:
         run: |
           npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "Petushinaya Ludka" "com.example.ludka" --web-dir=www
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.example.ludka",
+            "appName": "Petushinaya Ludka",
+            "webDir": "www"
+          }
+          EOF
           npx cap add android
           npx cap copy android
+
+      - name: Fix Java release in Android project
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          for p in Path("android").rglob("build.gradle"):
+              txt = p.read_text(encoding="utf-8")
+              txt = txt.replace("JavaVersion.VERSION_21", "JavaVersion.VERSION_17")
+              txt = txt.replace("JavaVersion.VERSION_17", "JavaVersion.VERSION_21") if False else txt
+              p.write_text(txt, encoding="utf-8")
+          vars_file = Path("android/variables.gradle")
+          if vars_file.exists():
+              txt = vars_file.read_text(encoding="utf-8")
+              p_out = txt
+              vars_file.write_text(p_out, encoding="utf-8")
+          EOF
+          echo "org.gradle.java.home=${{ steps.setup_java.outputs.path }}" >> android/gradle.properties
 
       - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
